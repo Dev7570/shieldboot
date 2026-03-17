@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ShieldBoot — USB Antivirus</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a0e;
+    --panel: #0a1520;
+    --border: #0f3a4a;
+    --green: #00ff88;
+    --cyan: #00d4ff;
+    --red: #ff3c5e;
+    --yellow: #ffcc00;
+    --text: #a8d8e8;
+    --dim: #3a6070;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--text);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+  }
+
+  /* scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      to bottom,
+      transparent 0px,
+      transparent 3px,
+      rgba(0,255,136,0.015) 3px,
+      rgba(0,255,136,0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* grid bg */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+  }
+
+  .container {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 24px 20px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .shield-icon {
+    width: 46px;
+    height: 52px;
+    position: relative;
+  }
+
+  .shield-icon svg {
+    width: 100%;
+    height: 100%;
+    filter: drop-shadow(0 0 8px var(--green));
+  }
+
+  .logo-text h1 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 22px;
+    font-weight: 900;
+    color: var(--green);
+    letter-spacing: 3px;
+    text-shadow: 0 0 20px rgba(0,255,136,0.5);
+  }
+
+  .logo-text span {
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: 2px;
+  }
+
+  .header-status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .usb-badge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(0,255,136,0.07);
+    border: 1px solid rgba(0,255,136,0.3);
+    border-radius: 4px;
+    padding: 4px 12px;
+    font-size: 12px;
+    color: var(--green);
+    animation: pulse-border 2s infinite;
+  }
+
+  .usb-dot {
+    width: 6px;
+    height: 6px;
+    background: var(--green);
+    border-radius: 50%;
+    animation: blink 1s infinite;
+  }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  @keyframes pulse-border {
+    0%,100% { box-shadow: 0 0 0 0 rgba(0,255,136,0.2); }
+    50% { box-shadow: 0 0 8px 2px rgba(0,255,136,0.15); }
+  }
+
+  .sys-time { font-size: 11px; color: var(--dim); }
+
+  /* MAIN GRID */
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 18px;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .panel-title {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--cyan);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: rgba(0,212,255,0.03);
+  }
+
+  .panel-title .dot {
+    width: 5px;
+    height: 5px;
+    background: var(--cyan);
+    border-radius: 50%;
+    box-shadow: 0 0 6px var(--cyan);
+  }
+
+  /* SCANNER */
+  .scanner-body { padding: 24px 20px; }
+
+  .scan-target {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+
+  .scan-target span { color: var(--cyan); }
+
+  .progress-wrap {
+    position: relative;
+    margin-bottom: 10px;
+  }
+
+  .progress-track {
+    height: 6px;
+    background: rgba(255,255,255,0.05);
+    border-radius: 3px;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .progress-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--green), var(--cyan));
+    border-radius: 3px;
+    width: 0%;
+    transition: width 0.4s ease;
+    position: relative;
+  }
+
+  .progress-bar::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 12px;
+    height: 12px;
+    background: white;
+    border-radius: 50%;
+    box-shadow: 0 0 10px var(--cyan), 0 0 20px var(--cyan);
+  }
+
+  .progress-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    margin-top: 8px;
+    color: var(--dim);
+  }
+
+  .progress-pct {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--green);
+    text-shadow: 0 0 20px rgba(0,255,136,0.4);
+    text-align: center;
+    margin: 18px 0 6px;
+    letter-spacing: 2px;
+  }
+
+  .scan-status-text {
+    text-align: center;
+    font-size: 12px;
+    color: var(--dim);
+    margin-bottom: 22px;
+    min-height: 18px;
+    transition: color 0.3s;
+  }
+
+  .scan-status-text.active { color: var(--cyan); }
+
+  .current-file {
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-size: 11px;
+    color: var(--dim);
+    margin-bottom: 20px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .current-file span { color: var(--text); }
+
+  .btn-row {
+    display: flex;
+    gap: 10px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 6px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 11px;
+    letter-spacing: 2px;
+    cursor: pointer;
+    border: none;
+    transition: all 0.2s;
+  }
+
+  .btn-primary {
+    background: linear-gradient(135deg, rgba(0,255,136,0.15), rgba(0,212,255,0.1));
+    border: 1px solid var(--green);
+    color: var(--green);
+    text-shadow: 0 0 8px rgba(0,255,136,0.5);
+    box-shadow: 0 0 16px rgba(0,255,136,0.1);
+  }
+  .btn-primary:hover { background: linear-gradient(135deg, rgba(0,255,136,0.25), rgba(0,212,255,0.15)); box-shadow: 0 0 24px rgba(0,255,136,0.2); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .btn-secondary {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--border);
+    color: var(--dim);
+  }
+  .btn-secondary:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+  .btn-secondary:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  /* STATS ROW */
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 18px;
+  }
+
+  .stat-box {
+    background: rgba(0,0,0,0.2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 10px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+
+  .stat-label { font-size: 10px; color: var(--dim); letter-spacing: 1px; }
+  .stat-box.green .stat-val { color: var(--green); }
+  .stat-box.red .stat-val { color: var(--red); text-shadow: 0 0 12px rgba(255,60,94,0.4); }
+  .stat-box.yellow .stat-val { color: var(--yellow); }
+  .stat-box.cyan .stat-val { color: var(--cyan); }
+
+  /* RIGHT PANEL */
+  .right-col { display: flex; flex-direction: column; gap: 18px; }
+
+  /* THREAT LOG */
+  .log-body {
+    padding: 12px;
+    max-height: 240px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .log-body::-webkit-scrollbar { width: 3px; }
+  .log-body::-webkit-scrollbar-track { background: transparent; }
+  .log-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .log-entry {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    animation: slide-in 0.3s ease;
+  }
+
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .log-entry.threat {
+    background: rgba(255,60,94,0.08);
+    border: 1px solid rgba(255,60,94,0.25);
+  }
+  .log-entry.warn {
+    background: rgba(255,204,0,0.06);
+    border: 1px solid rgba(255,204,0,0.2);
+  }
+  .log-entry.clean {
+    background: rgba(0,255,136,0.04);
+    border: 1px solid rgba(0,255,136,0.12);
+  }
+
+  .log-icon { font-size: 13px; margin-top: 1px; flex-shrink: 0; }
+  .log-path { color: var(--dim); font-size: 10px; margin-top: 2px; word-break: break-all; }
+  .log-name { font-weight: bold; }
+  .log-entry.threat .log-name { color: var(--red); }
+  .log-entry.warn .log-name { color: var(--yellow); }
+  .log-entry.clean .log-name { color: var(--green); }
+
+  /* PROCESS MONITOR */
+  .proc-body { padding: 12px; }
+
+  .proc-entry {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    margin-bottom: 5px;
+    border: 1px solid transparent;
+  }
+  .proc-entry.danger { background: rgba(255,60,94,0.07); border-color: rgba(255,60,94,0.2); }
+  .proc-entry.warn   { background: rgba(255,204,0,0.05); border-color: rgba(255,204,0,0.15); }
+  .proc-entry.ok     { background: rgba(255,255,255,0.02); border-color: var(--border); }
+
+  .proc-name { color: var(--text); }
+  .proc-pid  { color: var(--dim); font-size: 10px; }
+  .proc-badge {
+    padding: 2px 8px;
+    border-radius: 10px;
+    font-size: 9px;
+    letter-spacing: 1px;
+    font-family: 'Orbitron', sans-serif;
+  }
+  .proc-badge.danger { background: rgba(255,60,94,0.2); color: var(--red); border: 1px solid rgba(255,60,94,0.4); }
+  .proc-badge.warn   { background: rgba(255,204,0,0.15); color: var(--yellow); border: 1px solid rgba(255,204,0,0.3); }
+  .proc-badge.ok     { background: rgba(0,255,136,0.1); color: var(--green); border: 1px solid rgba(0,255,136,0.25); }
+
+  /* BOTTOM LOG */
+  .log-footer {
+    margin-top: 18px;
+    padding: 14px 18px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 11px;
+    color: var(--dim);
+    max-height: 100px;
+    overflow-y: auto;
+  }
+
+  .log-line { padding: 2px 0; }
+  .log-line .ts { color: var(--dim); margin-right: 8px; }
+  .log-line .info { color: var(--text); }
+  .log-line .err  { color: var(--red); }
+  .log-line .ok   { color: var(--green); }
+
+  .radar {
+    position: relative;
+    width: 70px;
+    height: 70px;
+    margin: 0 auto 16px;
+  }
+
+  .radar svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .radar-sweep {
+    transform-origin: 35px 35px;
+    animation: sweep 2s linear infinite;
+  }
+
+  @keyframes sweep {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+  }
+
+  .idle-state {
+    text-align: center;
+    padding: 20px 0 8px;
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="logo">
+      <div class="shield-icon">
+        <svg viewBox="0 0 46 52" fill="none">
+          <path d="M23 2L4 10v16c0 12 8 22 19 24 11-2 19-12 19-24V10L23 2z"
+            fill="rgba(0,255,136,0.08)" stroke="#00ff88" stroke-width="1.5"/>
+          <path d="M23 12L12 17v10c0 7 5 13 11 14 6-1 11-7 11-14V17L23 12z"
+            fill="rgba(0,255,136,0.12)" stroke="rgba(0,255,136,0.5)" stroke-width="1"/>
+          <path d="M16 25l5 5 10-10" stroke="#00ff88" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>SHIELDBOOT</h1>
+        <span>PORTABLE ANTIVIRUS v1.0 // USB MODE</span>
+      </div>
+    </div>
+    <div class="header-status">
+      <div class="usb-badge">
+        <div class="usb-dot"></div>
+        USB DEVICE MOUNTED — /dev/sdb1
+      </div>
+      <div class="sys-time" id="clock">SYS: --:--:--</div>
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div class="grid">
+    <!-- LEFT: SCANNER -->
+    <div>
+      <div class="panel">
+        <div class="panel-title"><div class="dot"></div>SCAN ENGINE</div>
+        <div class="scanner-body">
+          <div class="scan-target">
+            TARGET: <span id="scan-target-text">/dev/sda — Windows NTFS Volume (C:\)</span>
+          </div>
+
+          <div class="idle-state" id="idle-view">
+            <div class="radar">
+              <svg viewBox="0 0 70 70">
+                <circle cx="35" cy="35" r="30" fill="none" stroke="rgba(0,212,255,0.15)" stroke-width="1"/>
+                <circle cx="35" cy="35" r="20" fill="none" stroke="rgba(0,212,255,0.1)" stroke-width="1"/>
+                <circle cx="35" cy="35" r="10" fill="none" stroke="rgba(0,212,255,0.1)" stroke-width="1"/>
+                <line x1="35" y1="35" x2="35" y2="5" stroke="none"/>
+                <g class="radar-sweep">
+                  <path d="M35 35 L35 5 A30 30 0 0 1 65 35 Z" fill="rgba(0,255,136,0.07)"/>
+                  <line x1="35" y1="35" x2="35" y2="5" stroke="var(--green)" stroke-width="1.5" opacity="0.8"/>
+                </g>
+                <circle cx="35" cy="35" r="2" fill="var(--cyan)"/>
+              </svg>
+            </div>
+            <div style="font-size:12px;color:var(--dim);margin-bottom:8px;">READY TO SCAN</div>
+          </div>
+
+          <div id="scan-view" style="display:none;">
+            <div class="progress-pct" id="pct-text">0%</div>
+            <div class="scan-status-text active" id="status-text">Initializing scan engine...</div>
+            <div class="progress-wrap">
+              <div class="progress-track">
+                <div class="progress-bar" id="prog-bar"></div>
+              </div>
+              <div class="progress-labels">
+                <span id="files-scanned">0 files scanned</span>
+                <span id="eta-text">ETA: --</span>
+              </div>
+            </div>
+            <div class="current-file">SCANNING: <span id="current-file-text">—</span></div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" id="scan-btn" onclick="startScan()">⬡ START SCAN</button>
+            <button class="btn btn-secondary" id="stop-btn" disabled onclick="stopScan()">◼ STOP</button>
+            <button class="btn btn-secondary" id="report-btn" disabled onclick="showReport()">⬡ REPORT</button>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat-box green"><div class="stat-val" id="s-clean">0</div><div class="stat-label">CLEAN</div></div>
+            <div class="stat-box red">  <div class="stat-val" id="s-threats">0</div><div class="stat-label">THREATS</div></div>
+            <div class="stat-box yellow"><div class="stat-val" id="s-suspect">0</div><div class="stat-label">SUSPECT</div></div>
+            <div class="stat-box cyan"> <div class="stat-val" id="s-total">0</div><div class="stat-label">SCANNED</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TERMINAL LOG -->
+      <div class="log-footer" id="terminal">
+        <div class="log-line"><span class="ts">[00:00:00]</span><span class="ok">ShieldBoot v1.0 loaded. USB device detected.</span></div>
+        <div class="log-line"><span class="ts">[00:00:00]</span><span class="info">Virus definitions: 4,872,301 signatures loaded.</span></div>
+        <div class="log-line"><span class="ts">[00:00:00]</span><span class="info">Heuristic engine: ACTIVE. Rootkit scanner: ACTIVE.</span></div>
+        <div class="log-line"><span class="ts">[00:00:00]</span><span class="ok">System ready. Press START SCAN to begin.</span></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right-col">
+      <!-- THREATS -->
+      <div class="panel">
+        <div class="panel-title"><div class="dot" style="background:var(--red);box-shadow:0 0 6px var(--red)"></div>THREAT LOG</div>
+        <div class="log-body" id="threat-log">
+          <div style="text-align:center;color:var(--dim);font-size:11px;padding:20px 0;">No threats detected yet.</div>
+        </div>
+      </div>
+
+      <!-- PROCESSES -->
+      <div class="panel">
+        <div class="panel-title"><div class="dot" style="background:var(--yellow);box-shadow:0 0 6px var(--yellow)"></div>PROCESS MONITOR</div>
+        <div class="proc-body" id="proc-list">
+          <div class="proc-entry ok">
+            <div><div class="proc-name">explorer.exe</div><div class="proc-pid">PID 1032</div></div>
+            <span class="proc-badge ok">CLEAN</span>
+          </div>
+          <div class="proc-entry ok">
+            <div><div class="proc-name">svchost.exe</div><div class="proc-pid">PID 884</div></div>
+            <span class="proc-badge ok">CLEAN</span>
+          </div>
+          <div class="proc-entry ok">
+            <div><div class="proc-name">lsass.exe</div><div class="proc-pid">PID 600</div></div>
+            <span class="proc-badge ok">CLEAN</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  // Clock
+  function updateClock() {
+    const now = new Date();
+    document.getElementById('clock').textContent =
+      'SYS: ' + now.toTimeString().slice(0,8);
+  }
+  setInterval(updateClock, 1000);
+  updateClock();
+
+  // Scan state
+  let scanning = false;
+  let scanInterval, logInterval;
+  let progress = 0;
+  let threats = 0, suspects = 0, clean = 0, total = 0;
+  let threatLogEmpty = true;
+
+  const fakeFiles = [
+    'C:\\Windows\\System32\\kernel32.dll',
+    'C:\\Windows\\System32\\ntdll.dll',
+    'C:\\Users\\User\\AppData\\Roaming\\winlogon.exe',
+    'C:\\ProgramData\\temp\\update.bat',
+    'C:\\Windows\\Temp\\~tmp4f3a.exe',
+    'C:\\Users\\User\\Documents\\invoice.pdf.exe',
+    'C:\\Windows\\System32\\drivers\\etc\\hosts',
+    'C:\\Program Files\\Common Files\\services.dll',
+    'C:\\Users\\User\\AppData\\Local\\Google\\Chrome\\User Data',
+    'C:\\Windows\\SysWOW64\\cmd.exe',
+    'C:\\Users\\User\\Desktop\\crack_tool.exe',
+    'C:\\Windows\\System32\\spoolsv.exe',
+    'C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\startup.vbs',
+    'C:\\Users\\Public\\Documents\\free_download.exe',
+    'C:\\Windows\\System32\\wscript.exe',
+  ];
+
+  const threatData = [
+    { type: 'threat', name: 'Trojan.Win32.Agent', path: 'C:\\Users\\User\\AppData\\Roaming\\winlogon.exe', icon: '🔴' },
+    { type: 'threat', name: 'Ransomware.CryptoLock', path: 'C:\\Windows\\Temp\\~tmp4f3a.exe', icon: '🔴' },
+    { type: 'warn',   name: 'Suspicious Script', path: 'C:\\ProgramData\\temp\\update.bat', icon: '🟡' },
+    { type: 'threat', name: 'Malware.Downloader', path: 'C:\\Users\\User\\Documents\\invoice.pdf.exe', icon: '🔴' },
+    { type: 'warn',   name: 'PUP.Keylogger', path: 'C:\\Users\\User\\Desktop\\crack_tool.exe', icon: '🟡' },
+    { type: 'warn',   name: 'Adware.BrowserHijack', path: 'C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\startup.vbs', icon: '🟡' },
+    { type: 'threat', name: 'Rootkit.Hidden', path: 'C:\\Users\\Public\\Documents\\free_download.exe', icon: '🔴' },
+  ];
+
+  const badProcesses = [
+    { name: 'winlogon32.exe', pid: 'PID 4412', level: 'danger', label: 'TROJAN' },
+    { name: 'updater_bg.exe', pid: 'PID 5830', level: 'warn',   label: 'SUSPECT' },
+  ];
+
+  let threatIdx = 0;
+  let fileIdx = 0;
+
+  const statusMessages = [
+    'Mounting filesystem...',
+    'Scanning boot sector...',
+    'Checking MBR / GPT records...',
+    'Scanning System32...',
+    'Analyzing running processes...',
+    'Checking startup entries...',
+    'Deep scan: user directories...',
+    'Heuristic analysis in progress...',
+    'Scanning temp directories...',
+    'Cross-referencing virus definitions...',
+    'Finalizing scan...',
+  ];
+
+  function logLine(msg, type='info') {
+    const now = new Date().toTimeString().slice(0,8);
+    const term = document.getElementById('terminal');
+    const line = document.createElement('div');
+    line.className = 'log-line';
+    line.innerHTML = `<span class="ts">[${now}]</span><span class="${type}">${msg}</span>`;
+    term.appendChild(line);
+    term.scrollTop = term.scrollHeight;
+  }
+
+  function addThreatEntry(data) {
+    const log = document.getElementById('threat-log');
+    if (threatLogEmpty) { log.innerHTML = ''; threatLogEmpty = false; }
+    const el = document.createElement('div');
+    el.className = `log-entry ${data.type}`;
+    el.innerHTML = `
+      <div class="log-icon">${data.icon}</div>
+      <div>
+        <div class="log-name">${data.name}</div>
+        <div class="log-path">${data.path}</div>
+      </div>`;
+    log.prepend(el);
+  }
+
+  function addBadProcess(p) {
+    const list = document.getElementById('proc-list');
+    const el = document.createElement('div');
+    el.className = `proc-entry ${p.level}`;
+    el.innerHTML = `
+      <div><div class="proc-name">${p.name}</div><div class="proc-pid">${p.pid}</div></div>
+      <span class="proc-badge ${p.level}">${p.label}</span>`;
+    list.prepend(el);
+  }
+
+  function startScan() {
+    if (scanning) return;
+    scanning = true;
+    progress = 0; threats = 0; suspects = 0; clean = 0; total = 0;
+    threatIdx = 0; fileIdx = 0; threatLogEmpty = true;
+
+    document.getElementById('idle-view').style.display = 'none';
+    document.getElementById('scan-view').style.display = 'block';
+    document.getElementById('scan-btn').disabled = true;
+    document.getElementById('stop-btn').disabled = false;
+    document.getElementById('report-btn').disabled = true;
+    document.getElementById('threat-log').innerHTML = '<div style="text-align:center;color:var(--dim);font-size:11px;padding:20px 0;">Scanning...</div>';
+    threatLogEmpty = true;
+
+    logLine('Scan initiated. Target: /dev/sda (C:\\)', 'ok');
+
+    let statusIdx = 0;
+    let threatTicks = [15, 28, 42, 55, 63, 74, 85].map(v => v + Math.random() * 5 | 0);
+    let procTicks = [30, 58];
+
+    scanInterval = setInterval(() => {
+      if (!scanning) return;
+
+      progress += (Math.random() * 1.2 + 0.3);
+      if (progress >= 100) { progress = 100; finishScan(); return; }
+
+      total += Math.floor(Math.random() * 80 + 20);
+      clean = total - threats - suspects;
+
+      const p = Math.floor(progress);
+      document.getElementById('prog-bar').style.width = progress + '%';
+      document.getElementById('pct-text').textContent = p + '%';
+      document.getElementById('s-clean').textContent = clean;
+      document.getElementById('s-total').textContent = total;
+
+      // Status message
+      const msgIdx = Math.floor((progress / 100) * statusMessages.length);
+      if (msgIdx !== statusIdx) {
+        statusIdx = msgIdx;
+        document.getElementById('status-text').textContent = statusMessages[Math.min(statusIdx, statusMessages.length-1)];
+        logLine(statusMessages[Math.min(statusIdx, statusMessages.length-1)], 'info');
+      }
+
+      // File text
+      const f = fakeFiles[fileIdx % fakeFiles.length];
+      document.getElementById('current-file-text').textContent = f;
+      fileIdx++;
+
+      // ETA
+      const remaining = ((100 - progress) / (progress || 1)) * (total / 60);
+      document.getElementById('eta-text').textContent = `ETA: ${Math.max(1, Math.ceil(remaining))}s`;
+      document.getElementById('files-scanned').textContent = `${total.toLocaleString()} files scanned`;
+
+      // Threats
+      if (threatIdx < threatData.length && p >= (threatTicks[threatIdx] || 999)) {
+        const td = threatData[threatIdx++];
+        if (td.type === 'threat') {
+          threats++;
+          logLine(`THREAT FOUND: ${td.name} → ${td.path}`, 'err');
+        } else {
+          suspects++;
+          logLine(`SUSPICIOUS: ${td.name} → ${td.path}`, 'info');
+        }
+        clean = total - threats - suspects;
+        document.getElementById('s-threats').textContent = threats;
+        document.getElementById('s-suspect').textContent = suspects;
+        document.getElementById('s-clean').textContent = Math.max(0, clean);
+        addThreatEntry(td);
+      }
+
+      // Process
+      if (procTicks.length && p >= procTicks[0]) {
+        procTicks.shift();
+        const bp = badProcesses.shift();
+        if (bp) { addBadProcess(bp); logLine(`Suspicious process: ${bp.name} (${bp.pid})`, 'err'); }
+      }
+
+    }, 120);
+  }
+
+  function stopScan() {
+    scanning = false;
+    clearInterval(scanInterval);
+    document.getElementById('scan-btn').disabled = false;
+    document.getElementById('stop-btn').disabled = true;
+    document.getElementById('report-btn').disabled = false;
+    document.getElementById('status-text').textContent = 'Scan stopped by user.';
+    logLine('Scan aborted by user.', 'err');
+  }
+
+  function finishScan() {
+    scanning = false;
+    clearInterval(scanInterval);
+    progress = 100;
+    document.getElementById('prog-bar').style.width = '100%';
+    document.getElementById('pct-text').textContent = '100%';
+    document.getElementById('status-text').textContent = threats > 0
+      ? `⚠ Scan complete — ${threats} threat(s) found!`
+      : '✔ Scan complete — System clean!';
+    document.getElementById('eta-text').textContent = 'DONE';
+    document.getElementById('scan-btn').disabled = false;
+    document.getElementById('stop-btn').disabled = true;
+    document.getElementById('report-btn').disabled = false;
+    logLine(`Scan complete. Files: ${total.toLocaleString()} | Threats: ${threats} | Suspect: ${suspects}`, threats > 0 ? 'err' : 'ok');
+    if (threats > 0) logLine(`ACTION REQUIRED: Quarantine or delete detected threats.`, 'err');
+    else logLine('No malware detected. System appears clean.', 'ok');
+  }
+
+  function showReport() {
+    const lines = [
+      '=== SHIELDBOOT SCAN REPORT ===',
+      `Files Scanned : ${document.getElementById('s-total').textContent}`,
+      `Clean         : ${document.getElementById('s-clean').textContent}`,
+      `Threats Found : ${document.getElementById('s-threats').textContent}`,
+      `Suspicious    : ${document.getElementById('s-suspect').textContent}`,
+      '',
+      threats > 0
+        ? '⚠  IMMEDIATE ACTION RECOMMENDED'
+        : '✔  SYSTEM IS CLEAN',
+    ];
+    alert(lines.join('\n'));
+  }
+</script>
+</body>
+</html>

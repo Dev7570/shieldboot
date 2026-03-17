@@ -1,0 +1,9 @@
+# ShieldBoot Python — Requirements
+# Install with: pip install -r requirements.txt
+
+# Core (tkinter is built into Python — no install needed)
+# wmi is only needed on Windows for full disk detection
+wmi; sys_platform == "win32"
+
+# Optional: better HTTP downloads
+requests
